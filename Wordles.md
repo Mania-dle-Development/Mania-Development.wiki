@@ -1,8 +1,8 @@
-TODO:
-Document all endpoints under `/api/wordles`
-List out each endpoint with a short description of what it does. List out the request parameters if necessary (with an example) and the response structure (with an example). Make sure to list which endpoints require authentication. List out all possible response status codes.
+_**TODO:**_
+_**Document all endpoints under `/api/wordles`**_
+_**List out each endpoint with a short description of what it does. List out the request parameters if necessary (with an example) and the response structure (with an example). Make sure to list which endpoints require authentication. List out all possible response status codes.**_
 
-Can separate game logic and wordle creator into separate pages
+_**Can separate game logic and wordle creator into separate pages**_
 
 ## Fetching a Random Wordle - `GET /api/wordles/:mode/random`
 
@@ -10,7 +10,7 @@ Can separate game logic and wordle creator into separate pages
 
 ### Game Session Data
 
-TODO: Add in any missing parameters
+_**TODO: Add in any missing parameters**_
 
 ```
 req.session.game = {
@@ -24,7 +24,7 @@ req.session.game = {
 ```
 
 ### Server Responses
-TODO: Reorganize/reformat this info + Add in any missing info
+_**TODO: Reorganize/reformat this info + Add in any missing info**_
   - Server sends back these responses:
     - Status `200`: 
       - `id`: int; the Wordle's ID
@@ -37,11 +37,11 @@ TODO: Reorganize/reformat this info + Add in any missing info
       - `error`: string; error message
       - returned if there is any other error
 
-# Submitting a Wordle Guess - `POST /api/wordles/:id/guesses`
+## Submitting a Wordle Guess - `POST /api/wordles/:id/guesses`
 
-TODO: Reorganize/reformat this info + Add in any missing info + Add in information about other modes
+_**TODO: Reorganize/reformat this info + Add in any missing info + Add in information about other modes**_
 
-Description: 
+**Description:** Compares a guess with the answer for a specific Wordle. Returns the status of each letter in the guess (`correct`, `present`, or `absent`).
 
   - Checks a guess against an answer for a specific Switcharoo wordle
   - Once the guess number has past the halfway mark (`Math.ceil(MAX_GUESSES/2`), the solution/answer is switched with an anagram so the guess is checked against the anagram instead
