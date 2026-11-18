@@ -1,64 +1,232 @@
-_**TODO:**_
-_**Document all endpoints under `/api/wordles`**_
-_**List out each endpoint with a short description of what it does. List out the request parameters if necessary (with an example) and the response structure (with an example). Make sure to list which endpoints require authentication. List out all possible response status codes.**_
+# Gameplay Endpoints
 
-_**Can separate game logic and wordle creator into separate pages**_
+All modes (Classic, Clock, Switcharoo) use these routes under `/api/wordles`. None of them require login: guests can play, and only logged-in users have their games saved (wins and losses). The answer stays in the server session and is only sent back when the game ends.
 
-## Fetching a Random Wordle - `GET /api/wordles/:mode/random`
+**Flow:** start a game (`/:mode/random` or `/:mode/:id`), then `POST /clock/:id/start` (Clock only), then `POST /:id/guesses` up to 6 times.
 
-**Description**: Fetches a random Wordle based on the specified mode. For Switcharoo mode, it only fetches Wordles that have values in the `valid_anagrams` array. For authenticated users, it only fetches Wordles that they have not solved before.
+---
 
-### Game Session Data
+## `GET /api/wordles/:mode/random`
 
-_**TODO: Add in any missing parameters**_
+Starts a game with a random default wordle. Logged-in users never get a wordle they've already played in that mode. Switcharoo only picks words that have at least one anagram.
 
+- **Auth:** not required
+- **Params:** `mode` = `classic`, `clock`, or `switcharoo`
+- **Example:** `GET /api/wordles/classic/random`
+
+**Response:** `{ "id": 412, "length": 5 }` (`id` is used in later calls, `length` is the number of letters)
+
+| Status | When |
+|---|---|
+| `200` | game started |
+| `400` | invalid mode |
+| `404` | no wordles found, or the logged-in user played them all |
+| `500` | server error |
+
+---
+
+## `GET /api/wordles/:mode/:id`
+
+Starts a game for a specific custom wordle (shareable links from Browse).
+
+- **Auth:** not required
+- **Params:** `mode` = `classic` or `clock`, `id` = custom wordle id
+- **Example:** `GET /api/wordles/clock/2401`
+
+**Response:** `{ "id": 2401, "length": 7 }`
+
+| Status | When |
+|---|---|
+| `200` | game started |
+| `400` | invalid mode, invalid id, or the wordle wasn't made for this mode |
+| `404` | custom wordle not found |
+| `500` | server error |
+
+---
+
+## `POST /api/wordles/clock/:id/start`
+
+Starts the Clock mode timer when the player types their first letter. Only the first call counts.
+
+- **Auth:** not required
+- **Params:** `id` = wordle id
+- **Body (optional):** `{ "startedAt": 1763400000000 }` (frontend start time in ms. The server keeps it between the fetch time and now.)
+- **Example:** `POST /api/wordles/clock/412/start`
+
+**Response:** `{ "startedAt": "2026-11-17T18:40:00.000Z" }`
+
+| Status | When |
+|---|---|
+| `200` | clock started (or the original start time is returned) |
+| `400` | no active Clock game for this id, or the game is already over |
+
+---
+
+## `POST /api/wordles/:id/guesses`
+
+Scores a guess. The mode comes from the session.
+
+- **Auth:** not required (logged-in users' finished games are saved)
+- **Params:** `id` = wordle id
+- **Body:** `{ "guess": "crane" }`
+- **Example:** `POST /api/wordles/412/guesses`
+
+**Response (game still going):**
+```json
+{ "result": ["absent", "present", "absent", "correct", "absent"], "status": "playing" }
 ```
-req.session.game = {
-  wordleId: int,
-  answer: string,
-  anagram: string, // wordle answer switches to this after the halfway point in Switcharoo mode
-  startedAt: Date,
-  guesses: array, // stores all guesses that a user made during the game
-  status: game_status("playing", "won", "lost") // initialized as "playing" when starting a game
-}
+
+**Response (game over):** adds `timeMs` and `answer`
+```json
+{ "result": ["correct", "correct", "correct", "correct", "correct"], "status": "won", "timeMs": 57342, "answer": "crane" }
 ```
 
-### Server Responses
-_**TODO: Reorganize/reformat this info + Add in any missing info**_
-  - Server sends back these responses:
-    - Status `200`: 
-      - `id`: int; the Wordle's ID
-      - `length`: int; the Wordle answer's length
-    - Status `404`: 
-      - `error`: string; error message
-      - returned if an authenticated user played all available Wordles for that mode
-      - returned if no Wordles for that mode are found
-    - Status `500`:
-      - `error`: string; error message
-      - returned if there is any other error
+- `result`: `correct` = green, `present` = yellow, `absent` = gray
+- `status`: `playing`, `won`, or `lost`
+- Switcharoo: from guess 4 on, guesses are scored against an anagram of the answer. If the game ends after the switch, `answer` is the anagram.
 
-## Submitting a Wordle Guess - `POST /api/wordles/:id/guesses`
+| Status | When |
+|---|---|
+| `200` | guess scored |
+| `400` | no active game, game already over, wrong length, not in word list, or letters only (custom wordles) |
+| `500` | server error |
 
-_**TODO: Reorganize/reformat this info + Add in any missing info + Add in information about other modes**_
+---
 
-**Description:** Compares a guess with the answer for a specific Wordle. Returns the status of each letter in the guess (`correct`, `present`, or `absent`).
+# Custom Wordle Endpoints
 
-  - Checks a guess against an answer for a specific Switcharoo wordle
-  - Once the guess number has past the halfway mark (`Math.ceil(MAX_GUESSES/2`), the solution/answer is switched with an anagram so the guess is checked against the anagram instead
-  - If the user is authenticated, once the game is won or lost, their solve is saved into the `solves` table
-    - When inserting data for their solve, `switch_word` is only inserted if the answer is switched during the game. If they guessed the answer before it was swapped with the anagram, `NULL` is inserted into `switch_word`.
-  - Guests do not have their solves saved
-  - Server sends back these responses:
-    - Status `200`:
-      - `result`: Array(letter_status("correct", "present", "absent")); the result of each letter in the guess
-      - `status`: game_status("playing", "won", "lost")
-      - `answer`?: string; this is only set once the game is over (if the game status is "won" or "lost")
-    - Status `400`:
-      - `error`: string; error message
-      - returned if game data doesn't exist in session data or if the wordle id not valid
-      - returned if the game is already won or lost (if the game status is not "playing")
-      - returned if the guess is not the same length as the answer (contains less letters than the answer)
-      - returned if the guess is not in the valid guesses list
-    - Status `500`:
-      - `error`: string; error message
-      - returned if there is any other error
+Wordles that users create and share (the Create and Browse pages). They're separate from the default word pool and never show up in `/:mode/random`. A custom word is 4 to 8 letters (letters only), stored in lowercase, and played in `classic` or `clock` mode.
+
+Routes that require login return `401 { "error": "Not logged in" }` when you're logged out.
+
+---
+
+## `GET /api/wordles`
+
+Lists every custom wordle, newest first. The answer is hidden, only its length is shown.
+
+- **Auth:** not required
+- **Example:** `GET /api/wordles`
+
+**Response:**
+```json
+[{ "id": 2401, "letters": 7, "mode": "clock", "created_at": "2026-11-15T20:12:00.000Z", "creator": "ChickPhilA", "plays": 3 }]
+```
+
+- `letters`: answer length
+- `creator`: creator's username
+- `plays`: how many saved games this wordle has
+
+| Status | When |
+|---|---|
+| `200` | list returned (can be empty) |
+| `500` | server error |
+
+---
+
+## `GET /api/wordles/me`
+
+Lists the wordles the logged-in user created, newest first. The answer is shown, since they're the creator.
+
+- **Auth:** required
+- **Example:** `GET /api/wordles/me`
+
+**Response:**
+```json
+[{ "id": 2401, "word": "pancake", "mode": "clock", "created_at": "2026-11-15T20:12:00.000Z", "plays": 3 }]
+```
+
+| Status | When |
+|---|---|
+| `200` | list returned (can be empty) |
+| `401` | not logged in |
+| `500` | server error |
+
+---
+
+## `GET /api/wordles/:id`
+
+Gets one wordle's info. The answer is hidden.
+
+- **Auth:** not required
+- **Params:** `id` = wordle id
+- **Example:** `GET /api/wordles/2401`
+
+**Response:**
+```json
+{ "id": 2401, "letters": 7, "mode": "clock", "created_at": "2026-11-15T20:12:00.000Z", "creator": "ChickPhilA" }
+```
+
+| Status | When |
+|---|---|
+| `200` | wordle found |
+| `404` | wordle not found |
+| `500` | server error (including an `id` that isn't a number) |
+
+---
+
+## `POST /api/wordles`
+
+Creates a custom wordle.
+
+- **Auth:** required
+- **Body:** `{ "word": "pancake", "mode": "clock" }` (`mode` defaults to `classic`)
+- **Example:** `POST /api/wordles`
+
+**Response:**
+```json
+{ "id": 2401, "word": "pancake", "mode": "clock", "created_at": "2026-11-15T20:12:00.000Z", "plays": 0 }
+```
+
+| Status | When |
+|---|---|
+| `201` | wordle created |
+| `400` | word isn't 4 to 8 letters, or the mode is invalid |
+| `401` | not logged in |
+| `500` | server error |
+
+---
+
+## `PATCH /api/wordles/:id`
+
+Edits your own wordle. Both fields are required.
+
+- **Auth:** required (creator only)
+- **Params:** `id` = wordle id
+- **Body:** `{ "word": "waffles", "mode": "classic" }`
+- **Example:** `PATCH /api/wordles/2401`
+
+**Response:**
+```json
+{ "id": 2401, "word": "waffles", "mode": "classic", "created_at": "2026-11-15T20:12:00.000Z" }
+```
+
+| Status | When |
+|---|---|
+| `200` | wordle updated |
+| `400` | missing word or mode, invalid word, invalid mode, or invalid id |
+| `401` | not logged in |
+| `403` | the wordle isn't yours |
+| `404` | wordle not found |
+| `500` | server error |
+
+---
+
+## `DELETE /api/wordles/:id`
+
+Deletes your own wordle.
+
+- **Auth:** required (creator only)
+- **Params:** `id` = wordle id
+- **Example:** `DELETE /api/wordles/2401`
+
+**Response:** `{ "message": "Wordle deleted." }`
+
+| Status | When |
+|---|---|
+| `200` | wordle deleted |
+| `400` | invalid id |
+| `401` | not logged in |
+| `403` | the wordle isn't yours |
+| `404` | wordle not found |
+| `500` | server error |
