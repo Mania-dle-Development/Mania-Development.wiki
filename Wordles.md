@@ -93,6 +93,39 @@ Scores a guess. The mode comes from the session.
 
 ---
 
+## `GET /api/wordles/:id/leaderboard`
+
+Gets the top 10 players who solved a wordle in one mode. Clock ranks by fastest time. Classic and Switcharoo rank by fewest guesses, with time breaking ties. Only wins are ranked.
+
+- **Auth:** not required (if you're logged in and ranked below the top 10, your own row is added at the end)
+- **Params:** `id` = wordle id. Query `mode` = `classic`, `clock`, or `switcharoo` (required).
+- **Example:** `GET /api/wordles/412/leaderboard?mode=clock`
+
+**Response:**
+```json
+{
+  "wordleId": 412,
+  "mode": "clock",
+  "total": 14,
+  "players": [
+    { "rank": 1, "username": "ChickPhilA", "guesses": 3, "time_ms": 41250, "is_me": true }
+  ]
+}
+```
+
+- `total`: how many players solved it in this mode
+- `time_ms`: solve time in ms
+- `is_me`: `true` on the logged-in user's row
+
+| Status | When |
+|---|---|
+| `200` | leaderboard returned (`players` can be empty) |
+| `400` | invalid id, or `mode` missing or invalid |
+| `404` | wordle not found |
+| `500` | server error |
+
+---
+
 # Custom Wordle Endpoints
 
 Wordles that users create and share (the Create and Browse pages). They're separate from the default word pool and never show up in `/:mode/random`. A custom word is 4 to 8 letters (letters only), stored in lowercase, and played in `classic` or `clock` mode.
